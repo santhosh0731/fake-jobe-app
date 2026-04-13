@@ -1,168 +1,212 @@
-from flask import Flask, render_template, request, jsonify
-import joblib
-import pandas as pd
+"""
+app.py  —  Flask web server for Fake Job Detection.
+Run after training:
+    python app.py
+"""
+
+import os
 import re
+import pickle
+import numpy as np
+import pandas as pd
+import nltk
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize
+from flask import Flask, request, jsonify, render_template
 
-import matplotlib.pyplot as plt
-import seaborn as sns
-from sklearn.metrics import confusion_matrix
+nltk.download("stopwords", quiet=True)
+nltk.download("punkt", quiet=True)
+nltk.download("punkt_tab", quiet=True)
 
-# =========================
-# CREATE APP FIRST (IMPORTANT)
-# =========================
+# ── PATHS ──────────────────────────────────────────────────────────────────
+BASE_DIR        = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH      = os.path.join(BASE_DIR, "model", "model.pkl")
+VECTORIZER_PATH = os.path.join(BASE_DIR, "model", "vectorizer.pkl")
+DATASET_PATH    = os.path.join(BASE_DIR, "data", "fake_job_postings.csv")
+
 app = Flask(__name__)
 
-# =========================
-# LOAD MODEL
-# =========================
-model = joblib.load("model/model.pkl")
-vectorizer = joblib.load("model/vectorizer.pkl")
+# ── SUSPICIOUS KEYWORDS ────────────────────────────────────────────────────
+SUSPICIOUS_KEYWORDS = [
+    "earn money", "work from home", "no experience needed",
+    "urgent hiring", "easy money", "make money fast",
+    "be your own boss", "limited positions", "apply now",
+    "guaranteed income", "weekly pay", "no interview",
+    "immediate start", "uncapped earnings", "multi-level",
+    "data entry", "envelope stuffing", "wire transfer",
+]
 
-# =========================
-# LOAD DATASET
-# =========================
-df = pd.read_csv("data/fake_job_postings.csv")
-df = df.fillna('')
+TEXT_COLS = ["title", "company_profile", "description", "requirements", "benefits"]
 
-# =========================
-# TEXT CLEANING
-# =========================
-def clean_text(text):
+
+# ── TEXT HELPERS ───────────────────────────────────────────────────────────
+def combine_fields(row) -> str:
+    parts = []
+    for col in TEXT_COLS:
+        val = row.get(col, "")
+        if isinstance(val, str) and val.strip():
+            parts.append(val.strip())
+    return " ".join(parts)
+
+
+def preprocess(text: str) -> str:
+    if not isinstance(text, str):
+        text = ""
     text = text.lower()
-    text = re.sub(r'\W', ' ', text)
-    text = re.sub(r'\s+', ' ', text)
-    return text
+    text = re.sub(r"http\S+|www\S+", " ", text)
+    text = re.sub(r"[^a-z\s]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    stop = set(stopwords.words("english"))
+    tokens = word_tokenize(text)
+    return " ".join(t for t in tokens if t not in stop and len(t) > 2)
 
-# =========================
-# FRAUD KEYWORDS
-# =========================
-fake_keywords = ["earn fast", "no experience", "urgent hiring", "quick money", "work from home"]
 
-# =========================
-# ANALYSIS FUNCTION
-# =========================
-def analyze_job(text):
-    cleaned = clean_text(text)
-    vec = vectorizer.transform([cleaned])
+# ── LOAD MODEL ─────────────────────────────────────────────────────────────
+def load_model():
+    if not os.path.exists(MODEL_PATH) or not os.path.exists(VECTORIZER_PATH):
+        raise FileNotFoundError(
+            "Model files not found. Please run  python train.py  first."
+        )
+    with open(MODEL_PATH, "rb") as f:
+        clf = pickle.load(f)
+    with open(VECTORIZER_PATH, "rb") as f:
+        vectorizer = pickle.load(f)
+    print("[INFO] Model loaded successfully.")
+    return clf, vectorizer
 
-    prediction = model.predict(vec)[0]
-    prob = model.predict_proba(vec)[0]
 
-    confidence = round(max(prob) * 100, 2)
+model, vectorizer = load_model()
 
-    # Risk level
-    if confidence > 75:
-        risk = "High"
-    elif confidence > 50:
-        risk = "Medium"
-    else:
-        risk = "Low"
 
-    # Reasons
+# ── PREDICTION HELPERS ─────────────────────────────────────────────────────
+def get_risk_level(confidence: float, prediction: int) -> str:
+    if prediction == 0:
+        return "Low"
+    if confidence >= 0.85:
+        return "High"
+    if confidence >= 0.60:
+        return "Medium"
+    return "Low"
+
+
+def get_explanation(raw_text: str, prediction: int, confidence: float) -> list:
     reasons = []
+    text_lower = raw_text.lower()
+    word_count = len(raw_text.split())
 
-    for word in fake_keywords:
-        if word in cleaned:
-            reasons.append(f"Contains suspicious phrase: '{word}'")
+    if prediction == 1:  # Fake
+        if word_count < 50:
+            reasons.append("Very short description — fewer than 50 words")
+        for kw in SUSPICIOUS_KEYWORDS:
+            if kw in text_lower:
+                reasons.append(f'Suspicious phrase detected: "{kw}"')
+        if not re.search(r"\b(experience|qualification|degree|skill|education)\b", text_lower):
+            reasons.append("No mention of required qualifications or skills")
+        if not re.search(r"\b(salary|compensation|pay|ctc|benefits|package)\b", text_lower):
+            reasons.append("No salary or compensation details provided")
+        if confidence >= 0.85:
+            reasons.append("High-confidence fraud signal from the model")
+    else:  # Real
+        if word_count >= 100:
+            reasons.append(f"Detailed description ({word_count} words)")
+        if re.search(r"\b(experience|qualification|degree|skill)\b", text_lower):
+            reasons.append("Specifies required qualifications or skills")
+        if re.search(r"\b(salary|compensation|pay|benefits)\b", text_lower):
+            reasons.append("Includes compensation or benefits information")
+        reasons.append("Professional language and structured format detected")
 
-    if len(text.split()) < 50:
-        reasons.append("Job description is too short")
+    return reasons[:4]
 
-    result = "Fake Job" if prediction == 1 else "Real Job"
 
-    return result, confidence, risk, reasons
-
-# =========================
-# HOME
-# =========================
-@app.route('/')
-def home():
+# ── ROUTES ─────────────────────────────────────────────────────────────────
+@app.route("/")
+def index():
     return render_template("index.html")
 
-# =========================
-# LOAD SAMPLE FROM DATASET
-# =========================
-@app.route('/sample')
-def sample():
-    row = df.sample(1).iloc[0]
-    text = str(row['title']) + " " + str(row['description']) + " " + str(row['requirements'])
-    return jsonify({"text": text})
 
-# =========================
-# PREDICTION
-# =========================
-@app.route('/predict', methods=['POST'])
-def predict():
-    text = request.form.get('job_text', '').strip()
-
-    if text == "":
-        return render_template("index.html", error="Please enter or load a job description")
-
-    result, confidence, risk, reasons = analyze_job(text)
-
-    return render_template("index.html",
-                           prediction=result,
-                           confidence=confidence,
-                           risk=risk,
-                           reasons=reasons,
-                           user_input=text)
-
-# =========================
-# DASHBOARD
-# =========================
-@app.route('/dashboard')
+@app.route("/dashboard")
 def dashboard():
+    return render_template("dashboard.html")
 
-    # -------- Job Distribution --------
-    counts = df['fraudulent'].value_counts()
-    fake_count = int(counts.get(1, 0))
-    real_count = int(counts.get(0, 0))
 
-    # -------- PIE CHART --------
-    plt.figure()
-    plt.pie([real_count, fake_count],
-            labels=['Real Jobs', 'Fake Jobs'],
-            autopct='%1.1f%%',
-            colors=['green', 'red'])
-    plt.title("Job Distribution")
-    plt.savefig("static/pie.png")
-    plt.close()
+@app.route("/predict", methods=["POST"])
+def predict():
+    """
+    POST  { "text": "<job description>" }
+    →     { "prediction", "confidence", "risk_level", "reasons" }
+    """
+    data = request.get_json(force=True)
+    raw_text = data.get("text", "").strip()
 
-    # -------- CONFUSION MATRIX --------
-    sample_df = df.sample(1000)
+    if not raw_text:
+        return jsonify({"error": "No text provided"}), 400
 
-    X = sample_df['title'] + " " + sample_df['description']
-    y_true = sample_df['fraudulent']
+    clean   = preprocess(raw_text)
+    vec     = vectorizer.transform([clean])
+    pred    = int(model.predict(vec)[0])
+    proba   = model.predict_proba(vec)[0]
+    conf    = float(np.max(proba))
 
-    X_vec = vectorizer.transform(X)
-    y_pred = model.predict(X_vec)
+    return jsonify({
+        "prediction": "Fake Job" if pred == 1 else "Real Job",
+        "confidence": round(conf * 100, 1),
+        "risk_level": get_risk_level(conf, pred),
+        "reasons":    get_explanation(raw_text, pred, conf),
+    })
 
-    cm = confusion_matrix(y_true, y_pred)
 
-    plt.figure()
-    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
-    plt.title("Confusion Matrix")
-    plt.xlabel("Predicted")
-    plt.ylabel("Actual")
-    plt.savefig("static/confusion.png")
-    plt.close()
+@app.route("/sample")
+def sample():
+    """Return a random posting from the dataset for demo use."""
+    if not os.path.exists(DATASET_PATH):
+        return jsonify({"error": "Dataset not found at data/fake_job_postings.csv"}), 404
 
-    # -------- KEYWORD ANALYSIS --------
-    keywords = ["earn", "money", "urgent", "free", "home"]
-    keyword_counts = []
+    df = pd.read_csv(DATASET_PATH)
+    for col in TEXT_COLS:
+        if col in df.columns:
+            df[col] = df[col].fillna("")
 
-    for word in keywords:
-        count = df['description'].str.contains(word, case=False).sum()
-        keyword_counts.append(int(count))
+    row   = df.sample(1).iloc[0]
+    text  = combine_fields(row)
+    label = "Fake Job" if int(row.get("fraudulent", 0)) == 1 else "Real Job"
+    return jsonify({"text": text, "actual_label": label})
 
-    return render_template("dashboard.html",
-                           fake_count=fake_count,
-                           real_count=real_count,
-                           keywords=keywords,
-                           keyword_counts=keyword_counts)
 
-# =========================
-# RUN APP
-# =========================
+@app.route("/dashboard-data")
+def dashboard_data():
+    """Aggregated stats for the dashboard charts."""
+    if not os.path.exists(DATASET_PATH):
+        return jsonify({"error": "Dataset not found"}), 404
+
+    df = pd.read_csv(DATASET_PATH)
+    for col in TEXT_COLS:
+        if col in df.columns:
+            df[col] = df[col].fillna("")
+
+    total      = len(df)
+    fake_count = int(df["fraudulent"].sum())
+    real_count = total - fake_count
+
+    all_text = " ".join(df.apply(combine_fields, axis=1)).lower()
+    kw_counts = {kw: all_text.count(kw) for kw in SUSPICIOUS_KEYWORDS}
+    top_kw = sorted(kw_counts.items(), key=lambda x: x[1], reverse=True)[:10]
+
+    # Employment type breakdown (if column exists)
+    emp_breakdown = []
+    if "employment_type" in df.columns:
+        counts = df["employment_type"].fillna("Unknown").value_counts().head(6)
+        emp_breakdown = [{"type": k, "count": int(v)} for k, v in counts.items()]
+
+    return jsonify({
+        "total":         total,
+        "real":          real_count,
+        "fake":          fake_count,
+        "fake_pct":      round(fake_count / total * 100, 1),
+        "top_keywords":  [{"keyword": k, "count": c} for k, c in top_kw],
+        "employment_breakdown": emp_breakdown,
+    })
+
+
+# ── ENTRY POINT ────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, host="0.0.0.0", port=5000)

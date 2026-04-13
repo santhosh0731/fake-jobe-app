@@ -1,72 +1,331 @@
+/* ─────────────────────────────────────────────────────
+   style.css  —  Fake Job Detector shared styles
+   ───────────────────────────────────────────────────── */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:           #f4f5f7;
+  --surface:      #ffffff;
+  --border:       #e2e4e8;
+  --text:         #1a1b1e;
+  --muted:        #6b7280;
+  --accent:       #4f46e5;
+  --accent-light: #ede9fe;
+  --green:        #16a34a;
+  --green-light:  #dcfce7;
+  --red:          #dc2626;
+  --red-light:    #fee2e2;
+  --amber:        #d97706;
+  --amber-light:  #fef3c7;
+  --radius:       12px;
+  --shadow:       0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+}
+
 body {
-    font-family: Arial;
-    background: linear-gradient(135deg, #1e1e2f, #3a3a6a);
-    color: white;
-    text-align: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.6;
 }
 
-.container {
-    width: 60%;
-    margin: 40px auto;
-    background: #2c2c54;
-    padding: 20px;
-    border-radius: 15px;
+/* ── NAV ─────────────────────────────────────────── */
+nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 2rem;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: var(--shadow);
 }
 
+.logo {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.nav-links { display: flex; gap: 4px; }
+
+.nav-link {
+  padding: 6px 16px;
+  border-radius: 8px;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition: all .15s;
+}
+
+.nav-link:hover,
+.nav-link.active {
+  background: var(--accent-light);
+  color: var(--accent);
+}
+
+/* ── LAYOUT ──────────────────────────────────────── */
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem;
+}
+
+/* ── HERO ────────────────────────────────────────── */
+.hero {
+  text-align: center;
+  padding: 2.5rem 1rem 1.5rem;
+}
+
+.hero h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  margin-bottom: .5rem;
+}
+
+.hero p {
+  color: var(--muted);
+  font-size: 1rem;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* ── CARD ────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1.25rem;
+}
+
+.card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+/* ── FORM ELEMENTS ───────────────────────────────── */
 textarea {
-    width: 90%;
-    height: 150px;
-    border-radius: 10px;
-    padding: 10px;
-    font-size: 16px;
+  width: 100%;
+  min-height: 160px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: .9rem;
+  color: var(--text);
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.6;
+  background: var(--bg);
+  transition: border-color .15s;
 }
 
-.buttons {
-    margin-top: 15px;
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
 }
 
-button {
-    margin: 10px;
-    padding: 10px 20px;
-    background: #00c9a7;
-    border: none;
-    border-radius: 8px;
-    color: white;
-    cursor: pointer;
+/* ── BUTTONS ─────────────────────────────────────── */
+.btn-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 1rem;
+  flex-wrap: wrap;
 }
 
-button:hover {
-    background: #00a386;
+.btn {
+  padding: 10px 22px;
+  border-radius: 8px;
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all .15s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.result {
-    margin-top: 20px;
-    background: #1dd1a1;
-    padding: 15px;
-    border-radius: 10px;
+.btn-primary            { background: var(--accent); color: #fff; }
+.btn-primary:hover      { background: #4338ca; }
+.btn-primary:disabled   { background: #a5b4fc; cursor: not-allowed; }
+.btn-secondary          { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover    { background: var(--bg); }
+
+/* ── SPINNER ─────────────────────────────────────── */
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  display: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── RESULT CARD ─────────────────────────────────── */
+.result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 1.25rem;
 }
 
-.error {
-    margin-top: 15px;
-    color: red;
-    font-weight: bold;
+.prediction-badge {
+  padding: 8px 20px;
+  border-radius: 100px;
+  font-size: 1rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-ul {
-    text-align: left;
+.badge-real { background: var(--green-light); color: var(--green); }
+.badge-fake { background: var(--red-light);   color: var(--red);   }
+
+/* ── STATS GRID ──────────────────────────────────── */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 1.25rem;
 }
 
-canvas {
-    margin-top: 20px;
-    background: white;
-    border-radius: 10px;
+.stat-box {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
 }
 
-img {
-    margin-top: 20px;
-    border-radius: 10px;
+.stat-label {
+  font-size: .75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin-bottom: 4px;
 }
 
-h2 {
-    margin-top: 20px;
+.stat-value { font-size: 1.5rem; font-weight: 700; }
+
+.risk-low    { color: var(--green); }
+.risk-medium { color: var(--amber); }
+.risk-high   { color: var(--red);   }
+
+/* ── CONFIDENCE BAR ──────────────────────────────── */
+.confidence-bar-wrap { margin-bottom: 1.25rem; }
+
+.confidence-bar-wrap label {
+  font-size: .8rem;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.bar-track {
+  background: var(--border);
+  border-radius: 100px;
+  height: 8px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 100px;
+  transition: width .6s ease;
+}
+
+.bar-real { background: var(--green); }
+.bar-fake { background: var(--red);   }
+
+/* ── REASONS LIST ────────────────────────────────── */
+.reasons-list { list-style: none; }
+
+.reasons-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: .875rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.reasons-list li:last-child { border-bottom: none; }
+
+.reason-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.dot-real { background: var(--green); }
+.dot-fake { background: var(--red);   }
+
+/* ── DASHBOARD METRICS ───────────────────────────── */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 1.5rem;
+}
+
+.metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.metric-num   { font-size: 2rem;  font-weight: 800; }
+.metric-label { font-size: .8rem; color: var(--muted); margin-top: 4px; }
+
+/* ── CHARTS ──────────────────────────────────────── */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.chart-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.chart-title {
+  font-size: .9rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+canvas { max-height: 240px; }
+
+/* ── RESPONSIVE ──────────────────────────────────── */
+@media (max-width: 600px) {
+  .stats-grid,
+  .metrics-grid      { grid-template-columns: 1fr 1fr; }
+  .charts-grid       { grid-template-columns: 1fr; }
+  .hero h1           { font-size: 1.5rem; }
+  nav                { padding: 0 1rem; }
 }

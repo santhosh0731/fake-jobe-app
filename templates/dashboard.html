@@ -1,48 +1,210 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Analytics Dashboard</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fake Job Detector — Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
-<div class="container">
+<!-- ── NAV ── -->
+<nav>
+  <a class="logo" href="/">🔍 FakeJobDetector</a>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Analyze</a>
+    <a class="nav-link active" href="/dashboard">Dashboard</a>
+  </div>
+</nav>
 
-    <h1>Analytics Dashboard</h1>
+<main>
 
-    <!-- PIE CHART -->
-    <h2>Job Distribution</h2>
-    <img src="{{ url_for('static', filename='pie.png') }}" width="400">
+  <!-- HERO -->
+  <div class="hero" style="padding-top:1.5rem">
+    <h1>Dataset insights</h1>
+    <p>Aggregate analytics on the training dataset — distribution, keyword trends, and employment types.</p>
+  </div>
 
-    <!-- CONFUSION MATRIX -->
-    <h2>Model Performance (Confusion Matrix)</h2>
-    <img src="{{ url_for('static', filename='confusion.png') }}" width="400">
+  <!-- METRIC CARDS -->
+  <div class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-num" id="d-total">—</div>
+      <div class="metric-label">Total postings</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-num" style="color:var(--green)" id="d-real">—</div>
+      <div class="metric-label">Real jobs</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-num" style="color:var(--red)" id="d-fake">—</div>
+      <div class="metric-label">Fake jobs &nbsp;<span id="d-pct" style="font-size:1rem;font-weight:500">—</span>%</div>
+    </div>
+  </div>
 
-    <!-- KEYWORD GRAPH -->
-    <h2>Keyword Analysis</h2>
-    <canvas id="keywordChart"></canvas>
+  <!-- CHARTS ROW 1 -->
+  <div class="charts-grid">
+    <div class="chart-box">
+      <div class="chart-title">Real vs fake distribution</div>
+      <canvas id="pie-chart"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Top suspicious keywords</div>
+      <canvas id="bar-chart"></canvas>
+    </div>
+  </div>
 
-    <br><br>
-    <a href="/"><button>Back to Home</button></a>
+  <!-- CHARTS ROW 2 -->
+  <div class="charts-grid">
+    <div class="chart-box">
+      <div class="chart-title">Employment type breakdown</div>
+      <canvas id="emp-chart"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">Fraud rate by keyword presence</div>
+      <canvas id="kw-rate-chart"></canvas>
+    </div>
+  </div>
 
-</div>
+</main>
 
 <script>
-const ctx = document.getElementById('keywordChart');
+let pieChart = null, barChart = null, empChart = null, kwRateChart = null;
 
-new Chart(ctx, {
+async function loadDashboard() {
+  try {
+    const res  = await fetch('/dashboard-data');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+
+    // Metric cards
+    document.getElementById('d-total').textContent = data.total.toLocaleString();
+    document.getElementById('d-real').textContent  = data.real.toLocaleString();
+    document.getElementById('d-fake').textContent  = data.fake.toLocaleString();
+    document.getElementById('d-pct').textContent   = data.fake_pct;
+
+    renderPie(data.real, data.fake);
+    renderBar(data.top_keywords);
+    if (data.employment_breakdown && data.employment_breakdown.length) {
+      renderEmp(data.employment_breakdown);
+    }
+    renderKwRate(data.top_keywords);
+  } catch (err) {
+    console.error('Dashboard error:', err);
+  }
+}
+
+// ── Doughnut: real vs fake ──────────────────────────
+function renderPie(real, fake) {
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(document.getElementById('pie-chart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Real jobs', 'Fake jobs'],
+      datasets: [{
+        data: [real, fake],
+        backgroundColor: ['#16a34a', '#dc2626'],
+        borderWidth: 3,
+        borderColor: '#fff',
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { size: 12 }, padding: 16 } },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const pct = ((ctx.parsed / (real + fake)) * 100).toFixed(1);
+              return ` ${ctx.label}: ${ctx.parsed.toLocaleString()} (${pct}%)`;
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+// ── Horizontal bar: keyword frequency ──────────────
+function renderBar(keywords) {
+  if (barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('bar-chart'), {
     type: 'bar',
     data: {
-        labels: {{ keywords | safe }},
-        datasets: [{
-            label: 'Keyword Frequency',
-            data: {{ keyword_counts | safe }},
-            backgroundColor: 'rgba(0, 201, 167, 0.7)'
-        }]
-    }
-});
-</script>
+      labels: keywords.map(k => k.keyword),
+      datasets: [{
+        label: 'Occurrences',
+        data: keywords.map(k => k.count),
+        backgroundColor: '#4f46e5cc',
+        borderRadius: 4,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#f0f0f0' }, ticks: { font: { size: 11 } } },
+        y: { ticks: { font: { size: 11 } }, grid: { display: false } },
+      },
+    },
+  });
+}
 
+// ── Pie: employment type ────────────────────────────
+function renderEmp(breakdown) {
+  if (empChart) empChart.destroy();
+  const COLORS = ['#4f46e5','#16a34a','#d97706','#dc2626','#0891b2','#7c3aed'];
+  empChart = new Chart(document.getElementById('emp-chart'), {
+    type: 'pie',
+    data: {
+      labels: breakdown.map(e => e.type),
+      datasets: [{
+        data: breakdown.map(e => e.count),
+        backgroundColor: COLORS,
+        borderWidth: 2,
+        borderColor: '#fff',
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 12 } },
+      },
+    },
+  });
+}
+
+// ── Bar: keyword count as proxy for fraud rate ──────
+function renderKwRate(keywords) {
+  if (kwRateChart) kwRateChart.destroy();
+  const top5 = keywords.slice(0, 5);
+  kwRateChart = new Chart(document.getElementById('kw-rate-chart'), {
+    type: 'bar',
+    data: {
+      labels: top5.map(k => k.keyword),
+      datasets: [{
+        label: 'Frequency in dataset',
+        data: top5.map(k => k.count),
+        backgroundColor: ['#dc2626cc','#d97706cc','#4f46e5cc','#0891b2cc','#16a34acc'],
+        borderRadius: 6,
+        borderSkipped: false,
+      }],
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { grid: { color: '#f0f0f0' }, ticks: { font: { size: 11 } } },
+        x: { ticks: { font: { size: 11 } }, grid: { display: false } },
+      },
+    },
+  });
+}
+
+// Load on page ready
+loadDashboard();
+</script>
 </body>
 </html>

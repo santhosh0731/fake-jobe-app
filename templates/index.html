@@ -1,63 +1,170 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Fake Job Detection</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fake Job Detector — Analyze</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
 
-<div class="container">
+<!-- ── NAV ── -->
+<nav>
+  <a class="logo" href="/">🔍 FakeJobDetector</a>
+  <div class="nav-links">
+    <a class="nav-link active" href="/">Analyze</a>
+    <a class="nav-link" href="/dashboard">Dashboard</a>
+  </div>
+</nav>
 
-    <h1>Fake Job / Internship Detection</h1>
+<main>
 
-    <form action="/predict" method="post">
+  <!-- HERO -->
+  <div class="hero">
+    <h1>Is this job posting real?</h1>
+    <p>Paste any job description below. Our ML model will classify it and explain the prediction.</p>
+  </div>
 
-        <textarea id="job_text" name="job_text" placeholder="Paste job description or load sample..." required>{{ user_input if user_input else '' }}</textarea>
+  <!-- INPUT CARD -->
+  <div class="card">
+    <div class="card-title">Job description</div>
+    <textarea id="job-text"
+      placeholder="Paste the full job posting here — title, description, requirements, company info..."></textarea>
 
-        <div class="buttons">
-            <!-- IMPORTANT: type=button (not submit) -->
-            <button type="button" onclick="loadSample()">Load from Dataset</button>
-
-            <!-- Only this submits -->
-            <button type="submit">Analyze Job</button>
-        </div>
-
-    </form>
-
-    {% if error %}
-        <div class="error">{{ error }}</div>
-    {% endif %}
-
-    {% if prediction %}
-    <div class="result">
-        <h2>{{ prediction }}</h2>
-        <p><strong>Confidence:</strong> {{ confidence }}%</p>
-        <p><strong>Risk Level:</strong> {{ risk }}</p>
-
-        <h3>Reasons:</h3>
-        <ul>
-            {% for r in reasons %}
-            <li>{{ r }}</li>
-            {% endfor %}
-        </ul>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="analyzeJob()">
+        <div class="spinner" id="spinner"></div>
+        <span id="btn-text">Analyze job</span>
+      </button>
+      <button class="btn btn-secondary" onclick="loadSample()">Load sample</button>
+      <button class="btn btn-secondary" onclick="clearAll()">Clear</button>
     </div>
-    {% endif %}
+  </div>
 
-</div>
+  <!-- RESULT CARD (hidden until prediction) -->
+  <div class="card" id="result-card" style="display:none;">
 
-<a href="/dashboard">
-    <button type="button">View Dashboard</button>
-</a>
+    <div class="result-header">
+      <div class="prediction-badge" id="pred-badge"></div>
+      <div style="font-size:.85rem;color:var(--muted)" id="analyzed-note">Analysis complete</div>
+    </div>
+
+    <!-- Confidence bar -->
+    <div class="confidence-bar-wrap">
+      <label>Model confidence — <strong id="conf-pct"></strong></label>
+      <div class="bar-track">
+        <div class="bar-fill" id="conf-bar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label">Prediction</div>
+        <div class="stat-value" id="stat-pred"></div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Confidence</div>
+        <div class="stat-value" id="stat-conf"></div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Risk level</div>
+        <div class="stat-value" id="stat-risk"></div>
+      </div>
+    </div>
+
+    <!-- Explanation -->
+    <div class="card-title" style="margin-bottom:.75rem">Why this prediction?</div>
+    <ul class="reasons-list" id="reasons-list"></ul>
+  </div>
+
+</main>
 
 <script>
-function loadSample() {
-    fetch('/sample')
-    .then(response => response.json())
-    .then(data => {
-        document.getElementById("job_text").value = data.text;
+async function analyzeJob() {
+  const text = document.getElementById('job-text').value.trim();
+  if (!text) { alert('Please enter a job description first.'); return; }
+
+  setLoading(true);
+  try {
+    const res  = await fetch('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
     });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderResult(data);
+  } catch (err) {
+    alert('Error: ' + err.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function renderResult(data) {
+  const isFake = data.prediction === 'Fake Job';
+  const card   = document.getElementById('result-card');
+
+  card.style.display = 'block';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  // Badge
+  const badge = document.getElementById('pred-badge');
+  badge.className = 'prediction-badge ' + (isFake ? 'badge-fake' : 'badge-real');
+  badge.innerHTML = (isFake ? '⚠️' : '✅') + ' ' + data.prediction;
+
+  // Confidence bar
+  document.getElementById('conf-pct').textContent = data.confidence + '%';
+  const bar = document.getElementById('conf-bar');
+  bar.style.width   = data.confidence + '%';
+  bar.className     = 'bar-fill ' + (isFake ? 'bar-fake' : 'bar-real');
+
+  // Stats
+  const predEl = document.getElementById('stat-pred');
+  predEl.textContent = isFake ? 'Fake' : 'Real';
+  predEl.style.color = isFake ? 'var(--red)' : 'var(--green)';
+
+  document.getElementById('stat-conf').textContent = data.confidence + '%';
+
+  const riskEl = document.getElementById('stat-risk');
+  riskEl.textContent = data.risk_level;
+  riskEl.className   = 'stat-value risk-' + data.risk_level.toLowerCase();
+
+  // Reasons
+  const ul = document.getElementById('reasons-list');
+  ul.innerHTML = '';
+  (data.reasons || []).forEach(r => {
+    ul.innerHTML += `<li>
+      <span class="reason-dot ${isFake ? 'dot-fake' : 'dot-real'}"></span>
+      <span>${r}</span>
+    </li>`;
+  });
+}
+
+function setLoading(on) {
+  document.getElementById('spinner').style.display  = on ? 'block' : 'none';
+  document.getElementById('btn-text').textContent   = on ? 'Analyzing…' : 'Analyze job';
+  document.querySelector('.btn-primary').disabled   = on;
+}
+
+async function loadSample() {
+  try {
+    const res  = await fetch('/sample');
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    document.getElementById('job-text').value = data.text;
+    document.getElementById('analyzed-note').textContent =
+      'Sample loaded — actual label: ' + data.actual_label;
+  } catch (err) {
+    alert('Could not load sample: ' + err.message);
+  }
+}
+
+function clearAll() {
+  document.getElementById('job-text').value      = '';
+  document.getElementById('result-card').style.display = 'none';
 }
 </script>
-
 </body>
 </html>
