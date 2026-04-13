@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Fake Job Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Fake Job / Internship Detection</h1>
+
+    <form action="/predict" method="post">
+
+        <textarea id="job_text" name="job_text" placeholder="Paste job description or load sample..." required>{{ user_input if user_input else '' }}</textarea>
+
+        <div class="buttons">
+            <!-- IMPORTANT: type=button (not submit) -->
+            <button type="button" onclick="loadSample()">Load from Dataset</button>
+
+            <!-- Only this submits -->
+            <button type="submit">Analyze Job</button>
+        </div>
+
+    </form>
+
+    {% if error %}
+        <div class="error">{{ error }}</div>
+    {% endif %}
+
+    {% if prediction %}
+    <div class="result">
+        <h2>{{ prediction }}</h2>
+        <p><strong>Confidence:</strong> {{ confidence }}%</p>
+        <p><strong>Risk Level:</strong> {{ risk }}</p>
+
+        <h3>Reasons:</h3>
+        <ul>
+            {% for r in reasons %}
+            <li>{{ r }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+</div>
+
+<a href="/dashboard">
+    <button type="button">View Dashboard</button>
+</a>
+
+<script>
+function loadSample() {
+    fetch('/sample')
+    .then(response => response.json())
+    .then(data => {
+        document.getElementById("job_text").value = data.text;
+    });
+}
+</script>
+
+</body>
+</html>

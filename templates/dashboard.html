@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Analytics Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<div class="container">
+
+    <h1>Analytics Dashboard</h1>
+
+    <!-- PIE CHART -->
+    <h2>Job Distribution</h2>
+    <img src="{{ url_for('static', filename='pie.png') }}" width="400">
+
+    <!-- CONFUSION MATRIX -->
+    <h2>Model Performance (Confusion Matrix)</h2>
+    <img src="{{ url_for('static', filename='confusion.png') }}" width="400">
+
+    <!-- KEYWORD GRAPH -->
+    <h2>Keyword Analysis</h2>
+    <canvas id="keywordChart"></canvas>
+
+    <br><br>
+    <a href="/"><button>Back to Home</button></a>
+
+</div>
+
+<script>
+const ctx = document.getElementById('keywordChart');
+
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: {{ keywords | safe }},
+        datasets: [{
+            label: 'Keyword Frequency',
+            data: {{ keyword_counts | safe }},
+            backgroundColor: 'rgba(0, 201, 167, 0.7)'
+        }]
+    }
+});
+</script>
+
+</body>
+</html>
